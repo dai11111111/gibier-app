@@ -4,14 +4,14 @@ from streamlit_folium import st_folium
 from folium import Element
 from datetime import datetime
 
-# --- 1. アプリの設定とデータ記憶の準備 ---
+# --- 1. アプリの設定 ---
 st.set_page_config(page_title="獣害対策プラットフォーム", layout="wide")
 st.title("🐗 獣害対策・ジビエ活用プラットフォーム")
 
 if 'reports' not in st.session_state:
     st.session_state['reports'] = []
 
-# サイドバー：ユーザー切り替え
+# サイドバー
 st.sidebar.header("ユーザー設定")
 user_role = st.sidebar.selectbox(
     "あなたは誰ですか？",
@@ -47,15 +47,11 @@ facilities = [
     {"id": "Fac-3", "lat": 35.1400, "lon": 135.6800, "name": "京都洛西ミート", "accept": True},
 ]
 
-# --- 3. 地図の作成 ---
-# ★ここを変更しました： tiles="CartoDB positron" で白黒地図になります
+# --- 3. 地図の作成（シンプル化） ---
+# CartoDB positron（白黒）を指定。余計なレイヤー設定は削除しました。
 m = folium.Map(location=[35.1200, 135.6800], zoom_start=13, tiles="CartoDB positron")
 
-# 切り替え用レイヤー（等高線）
-folium.TileLayer('OpenTopoMap', name='等高線 (地形図)').add_to(m)
-
-# コントロール追加
-folium.LayerControl().add_to(m)
+# 座標表示機能だけ残します
 folium.LatLngPopup().add_to(m)
 
 # 凡例 (Legend) HTML
@@ -112,18 +108,16 @@ col1, col2 = st.columns([3, 1])
 
 with col1:
     st.subheader("🗺️ マップ")
-    st.caption("デフォルトは白黒地図です。右上のアイコンで「等高線」に切り替え可能です。")
+    st.caption("白黒マップモード")
     st_folium(m, width="100%", height=600)
 
 with col2:
-    # --- A. 猟師モード ---
     if user_role == "猟師":
         st.subheader("📸 捕獲報告フォーム")
         st.info(f"現在、{len([t for t in traps if t['status']=='catch'])}箇所の罠が作動中")
         
         with st.form("hunter_report"):
             target_trap = st.selectbox("対象の罠", [t["id"] for t in traps if t["status"] == "catch"])
-            
             c1, c2 = st.columns(2)
             with c1:
                 species = st.selectbox("獣種", ["イノシシ", "シカ", "その他"])
@@ -131,7 +125,6 @@ with col2:
             with c2:
                 age = st.selectbox("成長区分", ["成獣", "幼獣", "不明"])
                 weight = st.number_input("推定体重(kg)", min_value=0, value=30)
-
             photo = st.file_uploader("写真添付", type=['jpg', 'png'])
             
             if st.form_submit_button("ジビエ業者へ報告"):
@@ -148,7 +141,6 @@ with col2:
                 st.session_state['reports'].append(report_data)
                 st.success("報告を送信しました！")
 
-    # --- B. ジビエ業者モード ---
     elif user_role == "ジビエ業者":
         st.subheader("📥 猟師からの搬入依頼")
         if len(st.session_state['reports']) > 0:
@@ -158,10 +150,8 @@ with col2:
                     st.markdown(f"**案件 #{i+1}** （{report['time']}受信）")
                     st.write(f"📍 {report['trap']} / 👤 {report['hunter']}")
                     st.info(f"🐗 {report['species']} / {report['sex']} / {report['age']} / {report['weight']}kg")
-                    
                     if report['photo']:
                         st.image(report['photo'], caption="現地写真", use_container_width=True)
-                    
                     col_a, col_b = st.columns(2)
                     with col_a:
                         if st.button("受入承認", key=f"ok-{i}"):
@@ -173,31 +163,23 @@ with col2:
         else:
             st.write("現在、新しい搬入依頼はありません。")
 
-    # --- C. 自治体・農家モード ---
     else:
         st.subheader("🔔 リアルタイム状況")
-        
         caught_traps = [t for t in traps if t["status"] == "catch"]
-        
         m_col1, m_col2 = st.columns(2)
         m_col1.metric("設置中の罠", f"{len(traps)}箇所")
         m_col2.metric("稼働猟師", f"{len(hunters)}名")
-        
         st.markdown("---")
-
         if caught_traps:
             st.error(f"⚠️ {len(caught_traps)}件の罠が作動しています！")
-            
             for t in caught_traps:
                 with st.expander(f"🔴 {t['owner']} (ID:{t['id']})", expanded=True):
                     st.write(f"📍 座標: {t['lat']}, {t['lon']}")
-                    
                     if user_role == "自治体担当者":
                         st.info("近くの猟師：佐藤、鈴木")
                         if st.button("一斉連絡する", key=t['id']):
                             st.success("→ 猟師へ出動要請 送信済")
                             st.success("→ 洛西ミートへ受入確認 送信済")
-                    
                     elif user_role == "農家":
                         st.caption("自治体からの連絡をお待ちください")
         else:
